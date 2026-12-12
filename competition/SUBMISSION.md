@@ -9,7 +9,7 @@ update this file in the same commit as the manifest, and state no number here th
 - Model: mistralai/Mistral-Small-4-119B-2603
 - Category (optimization tracks): tokenization
 - Reference row (optimization tracks): mistral-small-4-tokenization-cpu16
-- Best-use tracks: none
+- Best-use tracks: modal
 - Team lead: @Shubham-Rasal
 - Branch of the public fork that holds the final code: opt-mistral
 
@@ -41,7 +41,7 @@ python scripts/benchmarks/reference/compare.py measure mistral-small-4-tokenizat
 ```
 
 No GPU is used (`run.gpus` is 1, as the kit asks for a tokenization row). Measured on a Modal container with 16
-CPUs and 64 GiB RAM, in the public image `halo:blackwell-1.3.0`. The command takes about 2 minutes.
+CPUs and 64 GiB RAM, in the public image `halo:blackwell-1.3.0`. The command takes about 3 minutes from an empty cache.
 
 ## What it builds on
 
