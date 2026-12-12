@@ -3,6 +3,9 @@
 import logging
 from typing import Any
 
+import numpy as np
+import pyarrow as pa
+import pyarrow.compute as pc
 from datasets import Dataset, DatasetDict
 
 from halo.data.conversation import TEXT_PART_TYPES
@@ -96,6 +99,32 @@ def is_valid_example(row: dict[str, Any], filter_field: str = "input_ids") -> bo
         return False
     mask = row.get("attention_mask")
     return mask is None or any(mask)
+
+
+def _is_integer_list(column: pa.ChunkedArray) -> bool:
+    kind = column.type
+    return (pa.types.is_list(kind) or pa.types.is_large_list(kind)) and pa.types.is_integer(kind.value_type)
+
+
+def valid_token_rows(input_ids: pa.ChunkedArray, attention_mask: pa.ChunkedArray | None = None) -> pa.ChunkedArray:
+    """:func:`is_valid_example` over one Arrow batch of tokenized rows, read without building a Python row: a
+    non-empty ``input_ids`` and an ``attention_mask`` that is null or holds a non-zero. Raises on a column that is
+    not a list of integers, which only the row predicate can judge."""
+    for name, column in (("input_ids", input_ids), ("attention_mask", attention_mask)):
+        if column is not None and not _is_integer_list(column):
+            raise TypeError(
+                f"valid_token_rows reads {name} as a list of integers and got {column.type}: "
+                f"filter such rows with is_valid_example."
+            )
+    valid = pc.fill_null(pc.greater(pc.list_value_length(input_ids), 0), False)
+    if attention_mask is None:
+        return valid
+    lengths = pc.fill_null(pc.list_value_length(attention_mask), 0).to_numpy(zero_copy_only=False).astype(np.int64)
+    nonzero = pc.fill_null(pc.not_equal(pc.list_flatten(attention_mask), 0), False).to_numpy(zero_copy_only=False)
+    seen = np.concatenate(([0], np.cumsum(nonzero, dtype=np.int64)))
+    ends = np.cumsum(lengths)
+    attended = pa.array(seen[ends] > seen[ends - lengths])
+    return pc.and_(valid, pc.or_(pc.is_null(attention_mask), attended))
 
 
 def dataset_total_size(dataset: Dataset | DatasetDict) -> int:
