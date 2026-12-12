@@ -1,0 +1,21 @@
+{
+ "model": "/mnt/halo/blender/sft-merged",
+ "seed": 2,
+ "tasks": 240,
+ "samples": 4,
+ "mean_score": 0.9872,
+ "ran": 0.9875,
+ "perfect": 0.9865,
+ "pass_at_k": 1,
+ "by_family": {
+  "primitive": 0.9812,
+  "material": 0.9688,
+  "row": 0.9855,
+  "light": 1.0,
+  "modifier": 0.9938,
+  "parent": 0.9938
+ },
+ "load_s": 100.4,
+ "gen_s": 5.1,
+ "wall_s": 320.9
+}

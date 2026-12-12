@@ -1,0 +1,9 @@
+openai/gpt-oss-120b K=8: 244 requests in 894 s (131 tasks/min), {'ok': 229, 'tokens': 490183, '429': 888, 'gave_up': 15}, 120 tasks without a script
+primitive   n 343  mean 0.989  perfect 0.99
+material    n 344  mean 0.993  perfect 0.99
+row         n 130  mean 1.000  perfect 1.00
+light       n 345  mean 1.000  perfect 1.00
+modifier    n 343  mean 0.985  perfect 0.98
+parent      n 322  mean 0.992  perfect 0.98
+ANSWERED    n 1827  mean 0.993  perfect 0.99
+verified (score 1.0) pairs: 1806 of 1947
