@@ -147,7 +147,7 @@ finetune:
   generated_with: ["baseten: openai/gpt-oss-120b", "modal: ShubhamRasal/ministral3-8b-blender-bpy (SFT v1, its own Blender-verified scripts)"]    # models that generated the data, each as "<service>: <model>"
   eval_command: "python scripts/blender_bpy/eval.py --model <model> --tasks scripts/blender_bpy/data/v2/eval_tasks.jsonl --samples 4 --max_tokens 2048 --seed <seed>"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
   eval_data: "scripts/blender_bpy/data/v2/eval_tasks.jsonl (also in https://huggingface.co/datasets/ShubhamRasal/halo-blender-bpy-v2, with handwritten_tasks.jsonl)"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
-  post: "https://x.com/bluequbit/status/2132132266352726412"              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
+  post: "https://x.com/bluequbit/status/2132132268923814303"              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
 # ------------------------------------------------------------------------------------------------------------
