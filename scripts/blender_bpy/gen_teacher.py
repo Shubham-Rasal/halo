@@ -73,10 +73,22 @@ cache = out_path + ".scripts.json"
 t = time.perf_counter()
 scripts = json.loads(Path(cache).read_text()) if os.path.exists(cache) else [""] * len(rows)
 redo = [ci for ci, c in enumerate(chunks) if not any(scripts[ci * K + j].strip() for j in range(len(c)))]
-with ThreadPoolExecutor(8) as ex:
-    for ci, got in zip(redo, ex.map(ask, [chunks[ci] for ci in redo]), strict=True):
+lock = threading.Lock()
+
+
+def ask_and_keep(ci):
+    try:
+        got = ask(chunks[ci])
+    except requests.HTTPError as e:  # a 402 (credits) or other client error: keep what came back and stop asking
+        stats[f"http_{e.response.status_code}"] += 1
+        return
+    with lock:
         scripts[ci * K : ci * K + len(got)] = got
-Path(cache).write_text(json.dumps(scripts))
+        Path(cache).write_text(json.dumps(scripts))
+
+
+with ThreadPoolExecutor(8) as ex:
+    list(ex.map(ask_and_keep, redo))
 print(
     f"{len(redo)} requests in {time.perf_counter() - t:.0f} s, {dict(stats)}, "
     f"{sum(not s.strip() for s in scripts)} tasks without a script",

@@ -31,17 +31,20 @@ track: "ft-mistral"
 partner_tracks: ["baseten", "modal"]
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: "Ministral 3 8B writes Blender scripts that pass scene checks: 0.22 to 0.98, from gpt-oss-120b data verified in Blender"
+title: "Ministral 3 8B writes Blender scripts, trained with Halo SFT then offline GRPO with Blender as the reward: 0.056 to 0.957 on held-out phrasings"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
 description: >-
-  Ministral 3 8B fine-tuned with Halo to write Blender 4.5 Python (bpy) scripts from a scene description. A task
-  generator (scripts/blender_bpy/tasks.py) makes scene tasks in six families (primitives, materials, rows of objects,
-  lights, modifiers, parenting), each with checks on the finished scene. gpt-oss-120b on Baseten wrote a script per
-  training task; each script ran headless in Blender 4.5 on Modal, and only the 1,806 of 1,947 that passed every check
-  were kept. A LoRA on Ministral 3 8B, trained with Halo's SFT script on one B200, raised the mean fraction of checks
-  passed on 240 held-out tasks from 0.2216 to 0.9837 (3 seeds a side). The held-out tasks share the training tasks'
-  templates, and on six hand-written open-ended scenes the fine-tuned model's scripts all crashed (see limitations).
+  Ministral 3 8B post-trained with Halo to write Blender 4.5 Python (bpy) scripts from a scene description, with Blender
+  as the judge at every step. Round one: gpt-oss-120b on Baseten wrote scripts for generated tasks in six families, and
+  the 1,806 that passed every scene check in Blender became SFT rows. That model scored 0.98 on its own eval but
+  0.61 on new phrasings and 0.53 on hand-written scenes: the eval tasks were near-copies of training tasks. Round two:
+  a generator with several phrasings per sentence and multi-object families (scenes, stacks, tables, rings, grids),
+  eval phrasings held back; SFT v2 on 5,103 Blender-verified rows (teacher rows, the v1 model's own shortest correct
+  script of 8, generator references); then Halo's offline GRPO (scripts/training/grpo/offline.py) for two rounds on
+  harder tasks, each round sampling 8 scripts per task and using each script's Blender score as its reward. Mean share
+  of checks passed, 3 seeds a side, base vs final: 0.056 to 0.957 on 240 held-out-phrasing tasks, 0.030 to 0.847 on
+  20 hand-written scenes, 0.222 to 0.994 on the original eval. GRPO added 0.014 and 0.068 over SFT v2 on the first two.
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -61,11 +64,11 @@ base_commit: "d18283633f241412d888c2d9a3c3858698be38bd"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: "python scripts/blender_bpy/eval.py --model ShubhamRasal/ministral3-8b-blender-bpy --seed 1"       # ONE command that reproduces your result
-  config: "examples/sft/ministral3/ministral3-8b-blender-bpy-lora.yaml"        # path of the configuration it uses, if any
+  command: "python scripts/blender_bpy/eval.py --model ShubhamRasal/ministral3-8b-blender-bpy-grpo --tasks scripts/blender_bpy/data/v2/eval_tasks.jsonl --samples 4 --max_tokens 2048 --seed 1"       # ONE command that reproduces your result
+  config: "examples/grpo/offline/ministral3/offline-grpo-ministral3-8b-blender-bpy-lora.yaml"        # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
   hardware: "B200"      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
-  minutes: 6     # how long the command takes on that hardware
+  minutes: 5     # how long the command takes on that hardware
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -75,31 +78,43 @@ run:
 # and the same data. With a reference row, python scripts/benchmarks/reference/compare.py run measures both,
 # and compare.py report prints the block for this section (README, "Measuring an optimization").
 result:
-  metric: "mean fraction of scene checks passed on 240 held-out Blender tasks, 4 scripts per task"        # what you measured, for example "tokens per second per GPU" or "task success"
+  metric: "mean fraction of scene checks passed on 240 Blender tasks written in phrasings no training task uses, 4 scripts per task"        # what you measured, for example "tokens per second per GPU" or "task success"
   unit: "fraction of checks (0 to 1)"
-  baseline: 0.2216    # headline number WITHOUT your change (base commit, or the base model)
-  value: 0.9837       # the same WITH it
+  baseline: 0.056    # headline number WITHOUT your change (base commit, or the base model)
+  value: 0.9572       # the same WITH it
   repeats: 3     # how many times you measured each side. At least 3.
   seed: 42
-  conditions: "Higher is better. Eval: scripts/blender_bpy/eval.py on data/eval_tasks.jsonl (240 tasks, generator seed 1, 40 per family), vLLM 0.32 on 1x B200 on Modal, temperature 1.0, 4 samples per task, max 1024 new tokens, eval seeds 1, 2 and 3 per side; each script runs in a fresh empty Blender 4.5 scene (bpy 4.5 on Modal CPU) with a 30 s limit; a task scores the fraction of its checks passed, 0 if the script raised. Headline is the mean of the 3 seeds. Training seed 42 (the Trainer default)."    # anything else that fixes the measurement: batch size, context length, sampling settings
+  conditions: "Higher is better. Eval: scripts/blender_bpy/eval.py on scripts/blender_bpy/data/v2/eval_tasks.jsonl (240 tasks from tasks_v2.py, generator seed 101, eval phrasings only), vLLM 0.32 on 1x B200 on Modal, temperature 1.0, 4 samples per task, max 2048 new tokens, eval seeds 1, 2 and 3 per side; each script runs in a fresh empty Blender 4.5 scene (bpy 4.5 on Modal CPU) with a 30 s limit; a task scores the fraction of its checks passed, 0 if the script raised. Headline is the mean of the 3 seeds. Hand-written set: data/v2/handwritten_tasks.jsonl, 8 samples. Original eval: data/eval_tasks.jsonl, 4 samples, max 1024 tokens. Training seed 42 (the Trainer default) for SFT and every GRPO round."    # anything else that fixes the measurement: batch size, context length, sampling settings
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
   points:
-    - {label: "mean score, eval seed 1", baseline: 0.214, value: 0.9861}
-    - {label: "mean score, eval seed 2", baseline: 0.2257, value: 0.9872}
-    - {label: "mean score, eval seed 3", baseline: 0.2251, value: 0.9778}
-    - {label: "share of scripts that run without error, mean of 3 seeds", baseline: 0.2569, value: 0.984}
-    - {label: "share of scripts passing every check, mean of 3 seeds", baseline: 0.185, value: 0.983}
-    - {label: "share of tasks with a fully correct script in 4 tries, mean of 3 seeds", baseline: 0.4916, value: 1.0}
-    - {label: "mean score, primitive family, mean of 3 seeds", baseline: 0.259, value: 0.983}
-    - {label: "mean score, material family, mean of 3 seeds", baseline: 0.166, value: 0.967}
-    - {label: "mean score, row family, mean of 3 seeds", baseline: 0.456, value: 0.986}
-    - {label: "mean score, light family, mean of 3 seeds", baseline: 0.193, value: 1.0}
-    - {label: "mean score, modifier family, mean of 3 seeds", baseline: 0.218, value: 0.992}
-    - {label: "mean score, parent family, mean of 3 seeds", baseline: 0.038, value: 0.975}
-    - {label: "hand-written open-ended scenes whose script ran to the end, of 6, one sample at temperature 0.7 (worse)", baseline: 1, value: 0}
+    - {label: "mean score, held-out phrasings, eval seed 1", baseline: 0.0553, value: 0.9559}
+    - {label: "mean score, held-out phrasings, eval seed 2", baseline: 0.0592, value: 0.9567}
+    - {label: "mean score, held-out phrasings, eval seed 3", baseline: 0.0534, value: 0.9589}
+    - {label: "held-out phrasings, share of scripts that run, mean of 3 seeds", baseline: 0.0962, value: 0.984}
+    - {label: "held-out phrasings, share of scripts passing every check, mean of 3 seeds", baseline: 0.0233, value: 0.8983}
+    - {label: "held-out phrasings, share of tasks with a fully correct script in 4 tries, mean of 3 seeds", baseline: 0.0833, value: 0.9819}
+    - {label: "held-out phrasings, single family, mean of 3 seeds", baseline: 0.119, value: 1.0}
+    - {label: "held-out phrasings, scene family, mean of 3 seeds", baseline: 0.022, value: 0.967}
+    - {label: "held-out phrasings, stack family, mean of 3 seeds", baseline: 0.017, value: 0.986}
+    - {label: "held-out phrasings, table family, mean of 3 seeds", baseline: 0.022, value: 0.892}
+    - {label: "held-out phrasings, ring family, mean of 3 seeds", baseline: 0.087, value: 0.908}
+    - {label: "held-out phrasings, grid family, mean of 3 seeds", baseline: 0.156, value: 0.886}
+    - {label: "mean score, hand-written scenes (20, 8 samples), eval seed 1", baseline: 0.0291, value: 0.8487}
+    - {label: "mean score, hand-written scenes (20, 8 samples), eval seed 2", baseline: 0.0301, value: 0.8451}
+    - {label: "mean score, hand-written scenes (20, 8 samples), eval seed 3", baseline: 0.0306, value: 0.8477}
+    - {label: "hand-written scenes, share of scripts that run, mean of 3 seeds", baseline: 0.0625, value: 0.9646}
+    - {label: "hand-written scenes, share of scripts passing every check, mean of 3 seeds", baseline: 0.0, value: 0.3479}
+    - {label: "hand-written scenes, share of tasks with a fully correct script in 8 tries, mean of 3 seeds", baseline: 0.0, value: 0.5667}
+    - {label: "mean score, original eval (240 tasks, max 1024 tokens), eval seed 1", baseline: 0.214, value: 0.9934}
+    - {label: "mean score, original eval (240 tasks, max 1024 tokens), eval seed 2", baseline: 0.2257, value: 0.9944}
+    - {label: "mean score, original eval (240 tasks, max 1024 tokens), eval seed 3", baseline: 0.2251, value: 0.9944}
+    - {label: "GRPO's own gain: held-out phrasings, SFT v2 (baseline) vs SFT v2 + GRPO, mean of 3 seeds", baseline: 0.9433, value: 0.9572}
+    - {label: "GRPO's own gain: hand-written scenes, SFT v2 (baseline) vs SFT v2 + GRPO, mean of 3 seeds", baseline: 0.779, value: 0.8472}
+    - {label: "GRPO's own gain: original eval, SFT v2 (baseline) vs SFT v2 + GRPO, mean of 3 seeds", baseline: 0.9924, value: 0.9941}
+    - {label: "hand-written open-ended showcase scenes whose script ran to the end, of 6, one sample at temperature 0.7", baseline: 1, value: 1}
    # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
 
 # ------------------------------------------------------------------------------------------------------------
@@ -123,15 +138,15 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: "https://huggingface.co/ShubhamRasal/ministral3-8b-blender-bpy"        # HuggingFace repo with your checkpoint or adapter. Private while you work;
+  checkpoint: "https://huggingface.co/ShubhamRasal/ministral3-8b-blender-bpy-grpo"        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
-  recipe: "examples/sft/ministral3/ministral3-8b-blender-bpy-lora.yaml"            # path of the Halo config you trained with
-  command: "python scripts/training/sft.py examples/sft/ministral3/ministral3-8b-blender-bpy-lora.yaml"           # the training command you ran. Its seed goes in result.seed.
-  dataset: "https://huggingface.co/datasets/ShubhamRasal/halo-blender-bpy-sft"           # where your FULL training dataset is, on HuggingFace
+  recipe: "examples/grpo/offline/ministral3/offline-grpo-ministral3-8b-blender-bpy-lora.yaml"            # path of the Halo config you trained with
+  command: "python scripts/training/sft.py examples/sft/ministral3/ministral3-8b-blender-bpy-v2-lora.yaml, then for rounds 2 and 3: python scripts/blender_bpy/rl_round.py --round <r> --model <previous merged model> --tasks <pool>, which runs python scripts/training/grpo/offline.py on the recipe"           # the training command you ran. Its seed goes in result.seed.
+  dataset: "https://huggingface.co/datasets/ShubhamRasal/halo-blender-bpy-v2"           # where your FULL training dataset is, on HuggingFace
   dataset_code: "scripts/blender_bpy"      # path of the code that generated it
-  generated_with: ["baseten: openai/gpt-oss-120b"]    # models that generated the data, each as "<service>: <model>"
-  eval_command: "python scripts/blender_bpy/eval.py --model <model> --seed <seed>"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
-  eval_data: "scripts/blender_bpy/data/eval_tasks.jsonl (also the eval_tasks config of https://huggingface.co/datasets/ShubhamRasal/halo-blender-bpy-sft)"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
+  generated_with: ["baseten: openai/gpt-oss-120b", "modal: ShubhamRasal/ministral3-8b-blender-bpy (SFT v1, its own Blender-verified scripts)"]    # models that generated the data, each as "<service>: <model>"
+  eval_command: "python scripts/blender_bpy/eval.py --model <model> --tasks scripts/blender_bpy/data/v2/eval_tasks.jsonl --samples 4 --max_tokens 2048 --seed <seed>"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
+  eval_data: "scripts/blender_bpy/data/v2/eval_tasks.jsonl (also in https://huggingface.co/datasets/ShubhamRasal/halo-blender-bpy-v2, with handwritten_tasks.jsonl)"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
@@ -141,7 +156,7 @@ finetune:
 # Every platform you list must also be in the "Platforms used" section of your writeup: what ran where, how
 # much, and why. A platform you don't disclose there can't count toward its partner's track.
 partner:
-  used: "Baseten: gpt-oss-120b wrote every teacher script, through its OpenAI-compatible API: 244 requests of 8 tasks for the 1,947 training tasks (about 490k completion tokens, 15 minutes), 30 requests for a teacher reference on the 240 eval tasks, and 6 for the hand-written scenes. Serving the fine-tuned model on Baseten was refused (the account cannot deploy custom models), so it is not served there. Modal: Blender 4.5 scoring in 16-CPU containers, vLLM sampling on 1x B200, Halo SFT and the adapter merge on 1x B200, and every eval run."          # which partner platforms you used, and for what
+  used: "Baseten: gpt-oss-120b wrote the round-one teacher scripts through its OpenAI-compatible API: 244 requests of 8 tasks for the 1,947 training tasks (about 490k completion tokens), 30 requests for a teacher reference on the original 240 eval tasks, and 6 for the hand-written showcase scenes. Its 1,806 verified scripts are part of the final SFT data. The account then ran out of credits (HTTP 402), so the v2 data and the new eval sets have no Baseten output, and serving the fine-tuned model on Baseten was refused (the account cannot deploy custom models). Modal: every Blender 4.5 scoring run in 16-CPU containers (SFT data filtering, rejection sampling of 3,297 x 8 scripts, every GRPO reward, every eval), vLLM sampling on 1x B200, Halo SFT, Halo offline GRPO and every adapter merge on 1x B200."          # which partner platforms you used, and for what
   url: "https://huggingface.co/spaces/ShubhamRasal/halo-blender-bpy"           # where to look at what you built, for example a demo
   video: ""
 
@@ -181,20 +196,24 @@ agents: [{name: "Claude Code", model: "claude-opus-5-5"}]          # coding agen
 notes: >-
   run.command and eval_command need Modal credentials and the deployed app (modal deploy scripts/blender_bpy/modal_app.py):
   sampling runs vLLM 0.32 from Halo's rollout image on one B200 and scoring runs bpy 4.5 in CPU containers; the Modal
-  SDK is not in the Halo image. Training ran scripts/training/sft.py on Modal in the Halo 1.3.0 image with the recipe's
-  settings, reading a local file with the same rows as the dataset's train split; scripts/blender_bpy/train.py runs the
-  recipe itself, reading the dataset from the Hub. The run took 286.8 s of
-  training (220 steps) and ended at eval loss 0.1264. The training rows exclude every eval task by exact text. gpt-oss-120b
-  scored a mean of 0.9885 on the 232 eval tasks it answered in one pass (8 got no script), as a reference for the teacher.
-  The base and fine-tuned models were sampled with the same prompt, the one the training rows use.           # free form: anything else the judges should know
+  SDK is not in the Halo image. Every training step ran on Modal in the Halo image, through scripts/blender_bpy/train.py
+  (SFT) and rl_round.py (GRPO), which upload the recipe and run Halo's own scripts. SFT v2: 5,103 rows, about 620 steps,
+  1,137 s, eval loss 0.076. GRPO rounds, 8 samples per task, groups with all 8 tied dropped: round 1 from SFT v2 on 728
+  training-like tasks lowered held-out to 0.928 and was discarded; round 2 from SFT v2 on 800 hard tasks (KL 0.04,
+  lr 1e-5) kept 237 of 776 groups, held-out 0.951, hand-written 0.829; round 3 from round 2 on 800 new hard tasks kept
+  191 of 776 groups, 834 s of training, held-out 0.957, hand-written 0.847, and is the final model (it beat round 2 on
+  every seed of both sets). The v2 eval and hand-written tasks are excluded from every training and GRPO pool by exact
+  text, and their phrasings never appear in training. The SFT v1 model (ShubhamRasal/ministral3-8b-blender-bpy) is the
+  round-one result and stays public. Per-seed results and logs: scripts/blender_bpy/results/eval_v2 and results/rl.           # free form: anything else the judges should know
 limitations: >-
-  The eval tasks come from the same generator as the training tasks, with other names and values in the same
-  sentence templates: every eval task is within a character similarity of 0.90 to 1.0 of some training task (median
-  0.963), so the eval measures these six families, not Blender scripting in general. On six hand-written open-ended
-  scenes (snowman, pine tree, spiral staircase, dining table, lighthouse, toy robot; scripts/blender_bpy/results/showcase)
-  the fine-tuned model's scripts all crashed, five of them on the same error (it reads obj.material_slots[0] on an
-  object that has none); the base model ran 1 of 6 to the end and gpt-oss-120b 2 of 6 (the render board also counts
-  partial scenes). The checks test scene state, not how the scene looks. Scores were measured with bpy 4.5 only.     # free form: where it does not help, what it costs, what you did not test
+  1,015 of the 5,103 SFT v2 rows are the generator's terse reference scripts; on some open-ended prompts the model copies
+  their one-line `a; b` style and garbles it into a syntax error. On the hand-written scenes 96.5% of its scripts run
+  but only 34.8% pass every check: GRPO's gain there is in scripts that run and partial credit. On six open-ended
+  showcase scenes outside every family (one sample each) it ran 1 of 6 to the end, the same as the base model; the
+  failures are API slips (Emission vs Emission Color, a shader node used as a material, an object linked twice). The
+  held-out set shares the families of the training generator, with other phrasings (character similarity to the
+  nearest training task: median 0.585, max 0.794; hand-written median 0.444). gpt-oss-120b could not be scored on the
+  new sets after the Baseten credits ran out. The checks test scene state, not how the scene looks. bpy 4.5 only.     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.

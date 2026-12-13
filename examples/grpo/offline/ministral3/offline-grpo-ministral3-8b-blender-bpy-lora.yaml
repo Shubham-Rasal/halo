@@ -1,0 +1,61 @@
+# Offline GRPO — Ministral 3 8B (after the Blender SFT) with Blender as the reward, LoRA on one B200.
+# Each row is one group: a scene task, 8 scripts the current model wrote for it, and each script's score from running
+# it in Blender 4.5 against the scene checks (fraction passed, 0 if it raised). scripts/blender_bpy/rl_round.py samples,
+# scores, writes the rows and launches this recipe, then merges the adapter for the next round.
+# Launch: PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python scripts/training/grpo/offline.py <this config>
+
+# --- Model ---
+model_name_or_path: /mnt/halo/blender/v2/sft-merged   # set per round by rl_round.py
+use_liger_kernel: false               # Liger has no applier for this class
+
+# --- Dataset ---
+dataset:
+- /mnt/halo/blender/v2/rl/round1.jsonl   # set per round by rl_round.py
+test_size: 0.03
+
+# --- Offline GRPO ---
+loss_type: grpo                       # each script counts alike, whatever its length
+advantage_method: z_norm
+drop_degenerate_groups: true          # groups where every script scored the same carry no signal
+kl_beta: 0.04                         # k3 KL to the starting policy, scored live with the adapter off
+
+# --- LoRA: the language model's projections only ---
+use_peft: true
+lora_r: 32
+lora_alpha: 64
+lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(q_proj|k_proj|v_proj|o_proj)|mlp\.(gate_proj|up_proj|down_proj))'
+
+# --- Training ---
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+num_train_epochs: 1.0
+gradient_accumulation_steps: 32
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 1.0e-05
+weight_decay: 0.01
+lr_scheduler_type: cosine
+warmup_steps: 3
+
+# --- Sequence Lengths ---
+max_prompt_length: 512
+max_completion_length: 1536
+
+# --- Output ---
+output_dir: checkpoints/offline-grpo-ministral3-8b-blender-bpy-lora
+eval_strategy: epoch
+save_strategy: epoch
+save_total_limit: 1
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 1
+logging_first_step: true
+report_to: none
+generate_eval_examples: false
+
+# --- Data ---
+dataloader_num_workers: 2
+remove_unused_columns: false
+dataloader_drop_last: true

@@ -1,0 +1,15 @@
+{
+ "round": 2,
+ "model": "/mnt/halo/blender/v2/sft-merged",
+ "tasks": 800,
+ "n": 8,
+ "mean_reward": 0.9789,
+ "ran": 0.9841,
+ "groups_with_signal": 250,
+ "cut": 0,
+ "sample_s": 87.0,
+ "code": 0,
+ "merge_code": 0,
+ "train_wall_s": 597.0,
+ "wall_s": 1754
+}

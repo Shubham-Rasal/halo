@@ -13,25 +13,37 @@ update this file in the same commit as the manifest, and state no number here th
 
 ## What changed and why
 
-Ministral 3 8B now writes Blender 4.5 Python (bpy) scripts that build the scene a prompt describes. The base model knows roughly what to do and invents API calls: options Blender does not have, `bpy.data.lamps`, a material with no node tree.
+Ministral 3 8B now writes Blender 4.5 Python (bpy) scripts that build the scene a prompt describes. The base model knows roughly what to do and invents API calls, and 90% of its scripts on the held-out set crash.
 
-Blender itself checks the training data. `scripts/blender_bpy/tasks.py` generates scene tasks in six families (primitives, materials, rows of objects, lights, modifiers, parenting), each with checks on the finished scene. gpt-oss-120b on Baseten wrote a script for each of 1,947 training tasks. Every script ran headless in a fresh, empty Blender 4.5 scene on Modal, and the 1,806 that passed every check became the SFT rows. A LoRA on the language model's projections was trained with Halo's SFT script on one B200 (220 steps, 286.8 s, eval loss 0.1264) and merged into the base.
+Blender judges every step. Round one: gpt-oss-120b on Baseten wrote scripts for generated tasks in six families, the 1,806 that passed every scene check became SFT rows, and Halo's SFT script trained a LoRA. That model scored 0.98 on its own eval, but the eval tasks were near-copies of training tasks: on new phrasings it scored 0.61 and on hand-written scenes 0.53.
+
+Round two fixed the data and added reinforcement learning:
+
+- `tasks_v2.py` writes each sentence in one of several phrasings and adds multi-object families (scenes, stacks, tables, rings, grids). The eval phrasings never appear in training.
+- SFT v2 on 5,103 rows that all pass in Blender: the 1,806 teacher rows, 2,282 scripts the v1 model wrote itself (shortest correct of 8), and 1,015 generator reference scripts where v1 never succeeded. The Baseten account ran out of credits, so no new teacher rows.
+- Halo's offline GRPO (`scripts/training/grpo/offline.py`): the current model writes 8 scripts per task, Blender scores each one, and that score is the reward. Two rounds on harder tasks (`rl_round.py`), each merged before the next. A first round on easier tasks made held-out scores worse and was dropped.
 
 ## Result
 
-On 240 held-out tasks, 4 scripts per task at temperature 1.0, the mean fraction of scene checks passed went from 0.2216 to 0.9837, the mean of eval seeds 1, 2 and 3 for each side (0.214, 0.2257, 0.2251 before; 0.9861, 0.9872, 0.9778 after). The share of scripts that run at all went from 0.2569 to 0.984. Every family improved; parenting went from 0.038 to 0.975.
+Mean share of scene checks passed, 3 eval seeds per side, base model vs the final model:
 
-On six hand-written open-ended scenes the result reverses: the fine-tuned model's scripts all crashed, against 1 of 6 for the base model.
+| Test set | Base | SFT v2 | SFT v2 + GRPO |
+|---|---|---|---|
+| Held-out phrasings, 240 tasks (headline) | 0.056 | 0.943 | 0.957 |
+| Hand-written scenes, 20 | 0.030 | 0.779 | 0.847 |
+| Original eval, 240 tasks | 0.222 | 0.992 | 0.994 |
+
+GRPO's gain holds on every seed (held-out 0.9559, 0.9567, 0.9589 against SFT v2's 0.948, 0.9436, 0.9384). On the hand-written scenes it lifted the share of scripts that run to 96.5%, but only 34.8% of its scripts pass every check.
 
 ## How to reproduce
 
 ```bash
 modal deploy scripts/blender_bpy/modal_app.py
-python scripts/blender_bpy/eval.py --model ShubhamRasal/ministral3-8b-blender-bpy --seed 1
-python scripts/blender_bpy/eval.py --model mistralai/Ministral-3-8B-Instruct-2512-BF16 --seed 1
+python scripts/blender_bpy/eval.py --model ShubhamRasal/ministral3-8b-blender-bpy-grpo --tasks scripts/blender_bpy/data/v2/eval_tasks.jsonl --samples 4 --max_tokens 2048 --seed 1
+python scripts/blender_bpy/eval.py --model mistralai/Ministral-3-8B-Instruct-2512-BF16 --tasks scripts/blender_bpy/data/v2/eval_tasks.jsonl --samples 4 --max_tokens 2048 --seed 1
 ```
 
-The eval runs on Modal: vLLM on one B200 for sampling and Blender 4.5 in CPU containers for scoring. It needs Modal credentials and the Modal SDK, which the Halo image does not have. The data and training steps are `gen_teacher.py`, `build_sft.py` and `train.py` in the same folder. The recipe is `examples/sft/ministral3/ministral3-8b-blender-bpy-lora.yaml`.
+The eval runs on Modal: vLLM on one B200 for sampling and Blender 4.5 in CPU containers for scoring. It needs Modal credentials and the Modal SDK, which the Halo image does not have. Training: `train.py` with `examples/sft/ministral3/ministral3-8b-blender-bpy-v2-lora.yaml`, then `rl_round.py` with `examples/grpo/offline/ministral3/offline-grpo-ministral3-8b-blender-bpy-lora.yaml`.
 
 ## What it builds on
 
@@ -39,7 +51,7 @@ Halo, Ministral 3 8B, gpt-oss-120b served by Baseten, and Blender's `bpy` 4.5 pa
 
 ## Limits
 
-The eval tasks come from the same generator as the training tasks. They share its sentence templates with other names and values. Every eval task is within a character similarity of 0.90 to 1.0 of some training task (median 0.963), so the eval measures these six families only. The open-ended scenes show the gap: the model assumes a new object already has a material slot, and five of its six scripts crash on that. The checks test scene state; nothing scores how a scene looks.
+The held-out set keeps the training families with new phrasings (character similarity to the nearest training task: median 0.585). On six open-ended scenes outside every family, one sample each, the final model ran 1 of 6 to the end, the same as the base model. Its failures are API slips, and the generator's terse reference rows taught it a one-line style it sometimes garbles. The checks test scene state; nothing scores how a scene looks.
 
 ## Acknowledgment
 

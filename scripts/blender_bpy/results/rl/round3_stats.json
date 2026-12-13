@@ -1,0 +1,15 @@
+{
+ "round": 3,
+ "model": "/mnt/halo/blender/v2/rl/round2/merged",
+ "tasks": 800,
+ "n": 8,
+ "mean_reward": 0.9833,
+ "ran": 0.9867,
+ "groups_with_signal": 199,
+ "cut": 0,
+ "sample_s": 90.6,
+ "code": 0,
+ "merge_code": 0,
+ "train_wall_s": 833.6,
+ "wall_s": 2050
+}

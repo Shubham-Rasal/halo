@@ -18,13 +18,14 @@ p.add_argument("--model", default="mistralai/Ministral-3-8B-Instruct-2512-BF16")
 p.add_argument("--tasks", default=str(Path(__file__).parent / "data" / "eval_tasks.jsonl"))
 p.add_argument("--seed", type=int, default=1)
 p.add_argument("--samples", type=int, default=4)
+p.add_argument("--max_tokens", type=int, default=1024)
 p.add_argument("--out", default="")
 a = p.parse_args()
 
 rows = [json.loads(line) for line in Path(a.tasks).read_text().splitlines()]
 t = time.perf_counter()
 s = modal.Function.from_name("halo-blender-bpy", "sample").remote(
-    [r["prompt"] for r in rows], model=a.model, n=a.samples, seed=a.seed
+    [r["prompt"] for r in rows], model=a.model, n=a.samples, seed=a.seed, max_tokens=a.max_tokens
 )
 items = [{"task": r, "script": code_of(x)} for r, ts in zip(rows, s["texts"], strict=True) for x in ts]
 res = modal.Function.from_name("halo-blender-bpy", "score").remote(items)

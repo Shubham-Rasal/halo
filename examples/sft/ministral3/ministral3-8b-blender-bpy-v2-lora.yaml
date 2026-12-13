@@ -1,0 +1,56 @@
+# SFT v2 — Ministral 3 8B LoRA that writes Blender (bpy) scripts, on one B200. Same recipe as v1, on more varied data:
+# 5,103 rows from varied generated tasks (scripts/blender_bpy/tasks_v2.py): v1's teacher rows, v1's own shortest
+# script that passed every scene check in Blender 4.5 (scripts/blender_bpy/self_distill.py), and the generator's
+# reference script where v1 never passed. Measured on 1x B200 (Halo image): about 620 steps in 1,137 s,
+# eval loss 0.076. Starting point of the offline GRPO rounds (examples/grpo/offline/ministral3/). Eval: scripts/blender_bpy/eval.py.
+# Launch: PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python scripts/training/sft.py <this config>
+
+# --- Model ---
+model_name_or_path: mistralai/Ministral-3-8B-Instruct-2512-BF16
+use_liger_kernel: false               # Liger has no applier for this class
+
+# --- Dataset ---
+dataset:
+- /mnt/halo/blender/v2/sft.jsonl   # the v1 rows plus the verified v2 rows (scripts/blender_bpy/tasks_v2.py)
+conversation_field: messages
+test_size: 0.03
+
+# --- LoRA: the language model's projections only (see examples/sft/ministral3/ministral3-14b-ultrachat-lora.yaml) ---
+use_peft: true
+lora_r: 64
+lora_alpha: 128
+lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(q_proj|k_proj|v_proj|o_proj)|mlp\.(gate_proj|up_proj|down_proj))'
+
+# --- Training ---
+per_device_train_batch_size: 8
+per_device_eval_batch_size: 8
+gradient_accumulation_steps: 2
+num_train_epochs: 2.0
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 10
+
+# --- Sequence Length & Packing ---
+max_length: 2048
+packing: false
+
+# --- Output ---
+output_dir: checkpoints/sft-ministral3-8b-blender-bpy-v2-lora
+eval_strategy: epoch
+save_strategy: epoch
+save_total_limit: 1
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 5
+logging_first_step: true
+report_to: none
+
+# --- Data ---
+dataloader_num_workers: 2
+
+# --- Tokens & chat template ---
+assistant_message_template: "[/INST]"

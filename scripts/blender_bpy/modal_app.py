@@ -136,8 +136,9 @@ def sample(
 
 
 @app.function(image=train_image, gpu="B200", volumes={"/mnt/halo": vol}, timeout=3 * 3600)
-def train(config: str, out_dir: str, merged_dir: str) -> dict:
-    """Halo SFT on one B200 from the mounted checkout, then merge the last adapter checkpoint into the base."""
+def train(config: str, out_dir: str, merged_dir: str, script: str = "scripts/training/sft.py") -> dict:
+    """A Halo training script (SFT by default, or offline GRPO) on one B200 from the mounted checkout, then merge the
+    last adapter checkpoint into its base model."""
     subprocess.run(["rm", "-rf", out_dir], check=True)
     t, lines = time.perf_counter(), []
 
@@ -155,7 +156,7 @@ def train(config: str, out_dir: str, merged_dir: str) -> dict:
             print(lines[-1], end="", flush=True)
         return p.wait()
 
-    code = run(["python", "scripts/training/sft.py", config, f"--output_dir={out_dir}", "--report_to=none"])
+    code = run(["python", script, config, f"--output_dir={out_dir}", "--report_to=none"])
     merge_code = None
     if code == 0:
         last = max(Path(out_dir).glob("checkpoint-*"), key=lambda c: int(c.name.split("-")[1]))
